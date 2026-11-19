@@ -112,8 +112,17 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
 
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            zero_chat -> target
+            zero_protocol -> target
+
       - name: Install wasm-bindgen-cli
-        run: cargo install -q wasm-bindgen-cli --version 0.2.129
+        uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen-cli@0.2.129
 
       - name: Build Client WASM
         working-directory: zero_chat
