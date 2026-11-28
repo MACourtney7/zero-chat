@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * ZeroChatWidget - Reusable Glassmorphic Chat Widget
  *
@@ -6,6 +7,105 @@
  * flame burn, peer-color indicators, and distributed session burn.
  */
 
+/**
+ * Presentation mode for the chat widget.
+ * @typedef {'embedded'|'standalone'} ZeroChatWidgetMode
+ */
+
+/**
+ * Metadata describing a nearby chat peer.
+ * @typedef {Object} ZeroChatPeerMeta
+ * @property {string} [name] Human-readable display name
+ * @property {string} [color] Hex color override for peer indicators
+ */
+
+/**
+ * Mapping of peer IDs to their metadata, accepting a Map or plain object.
+ * @typedef {Map<string, ZeroChatPeerMeta>|Record<string, ZeroChatPeerMeta>} ZeroChatPeerMetaInput
+ */
+
+/**
+ * @callback ZeroChatSendMessageHandler
+ * @param {string} text The submitted message text
+ * @returns {void}
+ */
+
+/**
+ * @callback ZeroChatBurnMessageHandler
+ * @param {string} messageUuid The ID of the message to burn
+ * @returns {void}
+ */
+
+/**
+ * @callback ZeroChatBurnSessionHandler
+ * @returns {void}
+ */
+
+/**
+ * @callback ZeroChatUnreadCountChangeHandler
+ * @param {number} unreadCount Current unread message count
+ * @returns {void}
+ */
+
+/**
+ * Options accepted by the {@link ZeroChatWidget} constructor.
+ * @typedef {Object} ZeroChatWidgetOptions
+ * @property {HTMLElement|string|null} [container] Parent container element or selector
+ * @property {ZeroChatWidgetMode} [mode] Presentation mode (defaults to 'embedded')
+ * @property {ZeroChatSendMessageHandler|null} [onSendMessage] Callback for outgoing messages
+ * @property {ZeroChatBurnMessageHandler|null} [onBurnMessage] Callback for per-message burns
+ * @property {ZeroChatBurnSessionHandler|null} [onBurnSession] Callback for full session burn
+ * @property {ZeroChatUnreadCountChangeHandler|null} [onUnreadCountChange] Callback for unread count updates
+ * @property {number} [agingMs] Delay before messages begin aging (ms)
+ * @property {number} [dissolveMs] Delay before messages dissolve (ms)
+ */
+
+/**
+ * Inbound options for {@link ZeroChatWidget#appendMessage}.
+ * @typedef {Object} ZeroChatAppendMessageOptions
+ * @property {string} [senderId] Peer or local sender identifier
+ * @property {string} [name] Display name of the sender
+ * @property {string} [senderName] Fallback display name of the sender
+ * @property {string} [text] Message text content
+ * @property {boolean} [isSelf] Whether the message was sent by the local user
+ * @property {boolean} [isLocal] Fallback flag for {@link ZeroChatAppendMessageOptions#isSelf}
+ * @property {string} [messageUuid] Unique message identifier (generated if omitted)
+ * @property {string} [uuid] Fallback unique message identifier
+ * @property {string} [id] Fallback unique message identifier
+ * @property {number} [timestamp] Timestamp in milliseconds since epoch
+ */
+
+/**
+ * Internal dissolve/timer bookkeeping attached to a message element.
+ * `nodeType` anchors this shape structurally to DOM nodes.
+ * @typedef {Object} ZeroChatAgingElement
+ * @property {number} nodeType DOM node type discriminator
+ * @property {boolean} [_isDissolving] Guard flag to prevent duplicate dissolve
+ * @property {ReturnType<typeof setTimeout>|null} [_agingTimer] Aging timer handle
+ * @property {ReturnType<typeof setTimeout>|null} [_dissolveTimer] Dissolve timer handle
+ */
+
+/**
+ * A message bubble element augmented with dissolve bookkeeping.
+ * @typedef {Element & ZeroChatAgingElement} ZeroChatMessageElement
+ */
+
+/**
+ * Internal record tracking a rendered (or headless) chat message.
+ * @typedef {Object} ZeroChatMessageRecord
+ * @property {string} senderId Peer or local sender identifier
+ * @property {string} name Display name of the sender
+ * @property {string} text Message text content
+ * @property {boolean} isSelf Whether the message was sent by the local user
+ * @property {string} messageUuid Unique message identifier
+ * @property {number} timestamp Timestamp in milliseconds since epoch
+ * @property {HTMLElement|null} element Rendered bubble element, if any
+ * @property {ReturnType<typeof setTimeout>|null} [agingTimer] Aging timer handle
+ * @property {ReturnType<typeof setTimeout>|null} [dissolveTimer] Dissolve timer handle
+ * @property {boolean} [isDissolving] Guard flag to prevent duplicate dissolve
+ */
+
+/** @type {string[]} */
 export const PEER_COLOR_PALETTE = [
   '#10b981', // emerald
   '#3b82f6', // blue
@@ -17,6 +117,9 @@ export const PEER_COLOR_PALETTE = [
   '#f97316'  // orange
 ];
 
+/**
+ * @returns {string} A unique message identifier.
+ */
 function generateUuid() {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
@@ -24,7 +127,11 @@ function generateUuid() {
   return 'msg-' + Math.random().toString(36).substring(2, 10) + '-' + Date.now().toString(36);
 }
 
-function escapeHTML(str) {
+/**
+ * @param {unknown} str
+ * @returns {string}
+ */
+function _escapeHTML(str) {
   if (typeof str !== 'string') return String(str ?? '');
   return str
     .replace(/&/g, '&amp;')
@@ -36,14 +143,7 @@ function escapeHTML(str) {
 
 export class ZeroChatWidget {
   /**
-   * @param {Object} [options={}]
-   * @param {HTMLElement|string} [options.container] Parent DOM container or selector
-   * @param {'embedded'|'standalone'} [options.mode='embedded'] Widget presentation mode
-   * @param {Function} [options.onSendMessage] Callback invoked when message is submitted (text)
-   * @param {Function} [options.onBurnMessage] Callback invoked when per-message flame button is clicked (messageUuid)
-   * @param {Function} [options.onBurnSession] Callback invoked when header burn button is clicked ()
-   * @param {number} [options.agingMs=70000] Duration before message starts aging (ms)
-   * @param {number} [options.dissolveMs=90000] Duration before message dissolves and is removed (ms)
+   * @param {ZeroChatWidgetOptions} [options] Widget configuration options
    */
   constructor(options = {}) {
     const {
@@ -65,31 +165,50 @@ export class ZeroChatWidget {
     this.agingMs = typeof agingMs === 'number' ? agingMs : 70000;
     this.dissolveMs = typeof dissolveMs === 'number' ? dissolveMs : 90000;
 
+    /** @type {Map<string, string>} */
     this.peerColorMap = new Map();
+    /** @type {Map<string, ZeroChatPeerMeta>} */
     this.peerMetaMap = new Map(); // peerId -> { name, color }
+    /** @type {Map<string, ZeroChatMessageRecord>} */
     this.messagesMap = new Map(); // messageUuid -> record
+    /** @type {string[]} */
     this.currentPeers = [];
     this.currentPeerCount = 0;
     this.unreadCount = 0;
 
+    /** @type {Element|string|null} */
     this.container = typeof container === 'string' && typeof document !== 'undefined'
       ? document.querySelector(container)
-      : container;
+      : (container || null);
 
+    /** @type {HTMLElement|null} */
     this.element = null;
+    /** @type {Element|null} */
     this.header = null;
+    /** @type {Element|null} */
     this.statusEl = null;
+    /** @type {Element|null} */
     this.peerCountEl = null;
+    /** @type {Element|null} */
     this.peerStripEl = null;
+    /** @type {Element|null} */
     this.burnHeaderBtn = null;
+    /** @type {Element|null} */
     this.messagesContainer = null;
+    /** @type {Element|null} */
     this.form = null;
+    /** @type {HTMLInputElement|null} */
     this.input = null;
+    /** @type {Element|null} */
     this.sendBtn = null;
 
     this._initDOM();
   }
 
+  /**
+   * Builds the widget DOM tree and wires up internal DOM event handlers.
+   * @returns {void}
+   */
   _initDOM() {
     if (typeof document === 'undefined') return;
 
@@ -120,7 +239,7 @@ export class ZeroChatWidget {
     this.burnHeaderBtn = widgetEl.querySelector('.btn-header-burn');
     this.messagesContainer = widgetEl.querySelector('#proximity-chat-messages');
     this.form = widgetEl.querySelector('#proximity-chat-form');
-    this.input = widgetEl.querySelector('#proximity-chat-input');
+    this.input = /** @type {HTMLInputElement|null} */ (widgetEl.querySelector('#proximity-chat-input'));
     this.sendBtn = widgetEl.querySelector('#proximity-chat-send');
 
     if (this.burnHeaderBtn) {
@@ -147,19 +266,20 @@ export class ZeroChatWidget {
       });
     }
 
-    if (this.container) {
+    if (this.container && typeof this.container !== 'string') {
       this.container.appendChild(widgetEl);
     }
   }
 
   /**
    * Mounts the widget into a DOM container if not mounted during construction.
-   * @param {HTMLElement|string} container
+   * @param {HTMLElement|string} container Parent container element or selector
+   * @returns {void}
    */
   mount(container) {
     if (typeof document === 'undefined') return;
     this.container = typeof container === 'string' ? document.querySelector(container) : container;
-    if (this.container && this.element && !this.element.parentNode) {
+    if (this.container && typeof this.container !== 'string' && this.element && !this.element.parentNode) {
       this.container.appendChild(this.element);
     }
   }
@@ -174,22 +294,13 @@ export class ZeroChatWidget {
       const color = PEER_COLOR_PALETTE[this.peerColorMap.size % PEER_COLOR_PALETTE.length];
       this.peerColorMap.set(peerId, color);
     }
-    return this.peerColorMap.get(peerId);
+    return /** @type {string} */ (this.peerColorMap.get(peerId));
   }
 
   /**
    * Appends a message bubble to the messages feed.
-   *
-   * @param {Object} options
-   * @param {string} [options.senderId] Peer or local sender identifier
-   * @param {string} [options.name] Display name of sender
-   * @param {string} [options.senderName] Fallback display name
-   * @param {string} [options.text] Message text content
-   * @param {boolean} [options.isSelf] Whether message was sent by local user
-   * @param {boolean} [options.isLocal] Fallback for isSelf
-   * @param {string} [options.messageUuid] Unique message ID (generated if omitted)
-   * @param {number} [options.timestamp] Timestamp in ms
-   * @returns {HTMLElement|Object} Created bubble DOM element
+   * @param {ZeroChatAppendMessageOptions} [options] Message content and metadata
+   * @returns {HTMLElement|ZeroChatMessageRecord} Created bubble element, or headless record
    */
   appendMessage(options = {}) {
     const isSelf = Boolean(options.isSelf !== undefined ? options.isSelf : options.isLocal);
@@ -200,6 +311,7 @@ export class ZeroChatWidget {
     const timestamp = options.timestamp || Date.now();
 
     if (typeof document === 'undefined') {
+      /** @type {ZeroChatMessageRecord} */
       const record = { senderId, name, text, isSelf, messageUuid, timestamp, element: null };
       this.messagesMap.set(messageUuid, record);
       return record;
@@ -262,6 +374,7 @@ export class ZeroChatWidget {
       this.messagesContainer.scrollTop = this.messagesContainer.scrollHeight;
     }
 
+    /** @type {ZeroChatMessageRecord} */
     const record = {
       senderId,
       name,
@@ -296,10 +409,12 @@ export class ZeroChatWidget {
   /**
    * Applies the dissolve animation to a message bubble and purges it after 200ms.
    * @param {string} messageUuid
+   * @returns {void}
    */
   dissolveMessageById(messageUuid) {
     if (!messageUuid) return;
     const record = this.messagesMap.get(messageUuid);
+    /** @type {ZeroChatMessageElement|null} */
     let bubble = null;
 
     if (record) {
@@ -344,6 +459,7 @@ export class ZeroChatWidget {
   /**
    * Purges all message bubbles associated with a specific peer.
    * @param {string} peerId
+   * @returns {void}
    */
   burnPeerMessages(peerId) {
     if (!peerId) return;
@@ -374,6 +490,7 @@ export class ZeroChatWidget {
 
   /**
    * Purges all messages from DOM and state, and calls onBurnSession.
+   * @returns {void}
    */
   burnAllMessages() {
     const uuids = Array.from(this.messagesMap.keys());
@@ -396,6 +513,7 @@ export class ZeroChatWidget {
 
   /**
    * Alias for burnAllMessages().
+   * @returns {void}
    */
   clearMessages() {
     this.burnAllMessages();
@@ -404,6 +522,7 @@ export class ZeroChatWidget {
   /**
    * Sets the unread count and notifies listeners.
    * @param {number} count
+   * @returns {void}
    */
   setUnreadCount(count) {
     this.unreadCount = Math.max(0, count || 0);
@@ -414,6 +533,7 @@ export class ZeroChatWidget {
 
   /**
    * Increments unread count by 1 and notifies listeners.
+   * @returns {void}
    */
   incrementUnread() {
     this.setUnreadCount(this.unreadCount + 1);
@@ -421,6 +541,7 @@ export class ZeroChatWidget {
 
   /**
    * Clears unread count to 0 and notifies listeners.
+   * @returns {void}
    */
   clearUnread() {
     this.setUnreadCount(0);
@@ -429,9 +550,10 @@ export class ZeroChatWidget {
   /**
    * Updates peer membership and updates the padlock badge, nearby peer counter,
    * and renders participant name pills/peer dots when 2+ peers are present.
-   * @param {Array<string>|Set<string>} peerIds
-   * @param {number} [peerCount]
-   * @param {Map|Object} [peerMeta] Map or object mapping peerId -> { name, color }
+   * @param {Array<string>|Set<string>} peerIds Active nearby peer identifiers
+   * @param {number} [peerCount] Explicit nearby peer count
+   * @param {ZeroChatPeerMetaInput} [peerMeta] Map or object mapping peerId -> { name, color }
+   * @returns {void}
    */
   setPeers(peerIds, peerCount, peerMeta) {
     let count = 0;
@@ -476,6 +598,7 @@ export class ZeroChatWidget {
   /**
    * Renders colored dots and truncated name tags for nearby participants.
    * @private
+   * @returns {void}
    */
   _renderPeerStrip() {
     if (!this.peerStripEl) return;
@@ -493,6 +616,7 @@ export class ZeroChatWidget {
     const overflowCount = this.currentPeers.length - maxPills;
 
     for (const peerId of peersToRender) {
+      /** @type {ZeroChatPeerMeta} */
       const meta = this.peerMetaMap.get(peerId) || {};
       const name = meta.name || peerId;
       const color = meta.color || this.getPeerColor(peerId);
@@ -525,6 +649,7 @@ export class ZeroChatWidget {
   /**
    * Programmatically submits a message via onSendMessage.
    * @param {string} text
+   * @returns {void}
    */
   submitMessage(text) {
     const trimmed = String(text || '').trim();
@@ -535,7 +660,7 @@ export class ZeroChatWidget {
 
   /**
    * Returns list of currently active messages.
-   * @returns {Array<Object>}
+   * @returns {Array<ZeroChatMessageRecord>}
    */
   getMessages() {
     return Array.from(this.messagesMap.values());
@@ -543,9 +668,10 @@ export class ZeroChatWidget {
 
   /**
    * Cleans up all timers and DOM nodes.
+   * @returns {void}
    */
   destroy() {
-    for (const [uuid, record] of this.messagesMap.entries()) {
+    for (const [_uuid, record] of this.messagesMap.entries()) {
       if (record.agingTimer) clearTimeout(record.agingTimer);
       if (record.dissolveTimer) clearTimeout(record.dissolveTimer);
     }
