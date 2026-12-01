@@ -1,6 +1,6 @@
 name: Deploy to Cloudflare
 
-on:
+'on':
   push:
     tags:
       - 'v*'
@@ -13,7 +13,7 @@ concurrency:
 jobs:
   deploy-pages:
     name: Deploy Cloudflare Pages
-    if: (startsWith(github.ref, 'refs/tags/v') && !github.event.deleted) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !github.event.deleted) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout zero_chat
