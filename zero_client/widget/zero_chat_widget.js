@@ -492,7 +492,11 @@ export class ZeroChatWidget {
    * Purges all messages from DOM and state, and calls onBurnSession.
    * @returns {void}
    */
-  burnAllMessages() {
+  /**
+   * @param {{ silent?: boolean }} [opts]
+   * @returns {void}
+   */
+  burnAllMessages(opts = {}) {
     const uuids = Array.from(this.messagesMap.keys());
     for (const uuid of uuids) {
       this.dissolveMessageById(uuid);
@@ -506,17 +510,18 @@ export class ZeroChatWidget {
         }, 200);
       });
     }
-    if (typeof this.onBurnSession === 'function') {
+    if (!opts?.silent && typeof this.onBurnSession === 'function') {
       this.onBurnSession();
     }
   }
 
   /**
    * Alias for burnAllMessages().
+   * @param {{ silent?: boolean }} [opts]
    * @returns {void}
    */
-  clearMessages() {
-    this.burnAllMessages();
+  clearMessages(opts = {}) {
+    this.burnAllMessages(opts);
   }
 
   /**
