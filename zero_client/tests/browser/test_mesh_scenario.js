@@ -3581,6 +3581,10 @@ async function runTests() {
                 "#create-room-bar must be visible after signaling failure");
             assert(btnCreateRoom.getAttribute("aria-label") === "Create Chat",
                 `#btn-create-room aria-label must be 'Create Chat', got '${btnCreateRoom.getAttribute("aria-label")}'`);
+            assert(headerLeaveBtn.classList.contains("hidden") === true,
+                "#header-leave-btn must be hidden after host signaling failure");
+            assert(burnBtn.classList.contains("hidden") === true,
+                "#destroy-session-button must be hidden after host signaling failure");
 
             print("  PASS: Persistent hostWs signaling failure handled cleanly (5 retries, error surfaced, UI reset).");
         } finally {
