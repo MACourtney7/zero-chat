@@ -1708,10 +1708,10 @@
             clearTransientStatus();
             appendSystemMessage("Failed to establish connection");
             updateStatus("disconnected", "Signaling connection failed");
-            isInRoomSession = true;
+            isInRoomSession = false;
             updatePeerCountDisplay();
-            if (headerLeaveBtn) headerLeaveBtn.classList.remove("hidden");
-            if (burnBtn) burnBtn.classList.remove("hidden");
+            if (headerLeaveBtn) headerLeaveBtn.classList.add("hidden");
+            if (burnBtn) burnBtn.classList.add("hidden");
             if (headerAddBtn) headerAddBtn.classList.add("hidden");
             if (messageForm) messageForm.classList.add("hidden");
             if (createRoomBar) {
@@ -1754,14 +1754,15 @@
             }
             clearHostWsReconnectTimer();
             const wsUrl = `${WORKER_WS_ORIGIN}/host/${ctx.doId}?secret=${ctx.hostSecretHex}`;
-            hostWs = new WebSocket(wsUrl);
-            let didOpen = hostWs.readyState === WebSocket.OPEN;
-            hostWs.onopen = () => {
+            const ws = new WebSocket(wsUrl);
+            hostWs = ws;
+            let didOpen = ws.readyState === WebSocket.OPEN;
+            ws.onopen = () => {
                 didOpen = true;
                 hostWsFailedAttempts = 0;
             };
 
-            hostWs.onmessage = async (ev) => {
+            ws.onmessage = async (ev) => {
                 try {
                     const crypto = await ensureCryptoReady();
                     const drop = JSON.parse(ev.data);
@@ -1810,8 +1811,8 @@
                 }
             };
 
-            hostWs.onerror = (e) => console.warn("Signaling socket error:", e);
-            hostWs.onclose = () => {
+            ws.onerror = (e) => console.warn("Signaling socket error:", e);
+            ws.onclose = () => {
                 if (!activeHostSignaling || activeHostSignaling !== ctx) {
                     return;
                 }
@@ -1821,7 +1822,7 @@
                 if (peerState === "open") {
                     return;
                 }
-                if (didOpen || hostWs.readyState === WebSocket.OPEN) {
+                if (didOpen || ws.readyState === WebSocket.OPEN) {
                     hostWsFailedAttempts = 0;
                     hostWsReconnectTimer = setTimeout(() => {
                         hostWsReconnectTimer = null;
