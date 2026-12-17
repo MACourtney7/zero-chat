@@ -3512,19 +3512,20 @@ async function runTests() {
     {
         print("\n--- Test 25: Persistent hostWs Signaling Failure (MAX_HOST_WS_RETRIES = 5) ---");
 
-        const OrigWebSocket = global.WebSocket;
-        const OrigSetTimeout = global.setTimeout;
+        const rootGlobal = typeof globalThis !== "undefined" ? globalThis : window;
+        const OrigWebSocket = rootGlobal.WebSocket;
+        const OrigSetTimeout = rootGlobal.setTimeout;
         let wsAttempts = 0;
 
         try {
             // Accelerate long reconnect timers (>= 900ms) to 20ms so retries finish quickly
-            global.setTimeout = function(fn, ms, ...args) {
+            rootGlobal.setTimeout = function(fn, ms, ...args) {
                 const effectiveMs = (typeof ms === "number" && ms >= 900) ? 20 : ms;
                 return OrigSetTimeout(fn, effectiveMs, ...args);
             };
 
             // Replace WebSocket with a class that never opens and closes after 10ms
-            global.WebSocket = class MockFailingWebSocket {
+            rootGlobal.WebSocket = class MockFailingWebSocket {
                 constructor(url) {
                     wsAttempts += 1;
                     this.readyState = 0; // CONNECTING
@@ -3545,7 +3546,6 @@ async function runTests() {
             };
 
             resetToHome();
-            feed.children = [];
 
             // Trigger room creation which opens hostWs signaling
             await createRoomAsHost();
@@ -3584,8 +3584,8 @@ async function runTests() {
 
             print("  PASS: Persistent hostWs signaling failure handled cleanly (5 retries, error surfaced, UI reset).");
         } finally {
-            global.WebSocket = OrigWebSocket;
-            global.setTimeout = OrigSetTimeout;
+            rootGlobal.WebSocket = OrigWebSocket;
+            rootGlobal.setTimeout = OrigSetTimeout;
             resetToHome();
         }
     }
