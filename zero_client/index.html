@@ -1683,6 +1683,43 @@
 
         let engine = null;
         let hostWs = null;
+        const MAX_HOST_WS_RETRIES = 5;
+        let hostWsReconnectTimer = null;
+        let hostWsFailedAttempts = 0;
+
+        function clearHostWsReconnectTimer() {
+            if (hostWsReconnectTimer) {
+                clearTimeout(hostWsReconnectTimer);
+                hostWsReconnectTimer = null;
+            }
+        }
+
+        function handleHostSignalingFailure() {
+            clearHostWsReconnectTimer();
+            if (staggerNoticeTimer) {
+                clearTimeout(staggerNoticeTimer);
+                staggerNoticeTimer = null;
+            }
+            activeHostSignaling = null;
+            activeHostInviteUrl = null;
+            hostWs = null;
+            hostWsFailedAttempts = 0;
+            clearTemporarySystemMessages();
+            clearTransientStatus();
+            appendSystemMessage("Failed to establish connection");
+            updateStatus("disconnected", "Signaling connection failed");
+            isInRoomSession = true;
+            updatePeerCountDisplay();
+            if (headerLeaveBtn) headerLeaveBtn.classList.remove("hidden");
+            if (burnBtn) burnBtn.classList.remove("hidden");
+            if (headerAddBtn) headerAddBtn.classList.add("hidden");
+            if (messageForm) messageForm.classList.add("hidden");
+            if (createRoomBar) {
+                createRoomBar.classList.remove("hidden");
+                setCreateRoomStage1();
+            }
+        }
+
         let isJoining = false;
         let isBurned = false;
         let hasActiveSession = false;
@@ -1715,8 +1752,14 @@
             if (hostWs && (hostWs.readyState === WebSocket.OPEN || hostWs.readyState === WebSocket.CONNECTING)) {
                 return;
             }
+            clearHostWsReconnectTimer();
             const wsUrl = `${WORKER_WS_ORIGIN}/host/${ctx.doId}?secret=${ctx.hostSecretHex}`;
             hostWs = new WebSocket(wsUrl);
+            let didOpen = hostWs.readyState === WebSocket.OPEN;
+            hostWs.onopen = () => {
+                didOpen = true;
+                hostWsFailedAttempts = 0;
+            };
 
             hostWs.onmessage = async (ev) => {
                 try {
@@ -1769,16 +1812,34 @@
 
             hostWs.onerror = (e) => console.warn("Signaling socket error:", e);
             hostWs.onclose = () => {
-                if (activeHostSignaling) {
-                    const peerState = engine && engine.peers.has(activeHostSignaling.assignedPeerId)
-                        ? engine.peers.get(activeHostSignaling.assignedPeerId).state
-                        : null;
-                    if (peerState !== "open") {
-                        setTimeout(() => {
+                if (!activeHostSignaling || activeHostSignaling !== ctx) {
+                    return;
+                }
+                const peerState = engine && engine.peers.has(activeHostSignaling.assignedPeerId)
+                    ? engine.peers.get(activeHostSignaling.assignedPeerId).state
+                    : null;
+                if (peerState === "open") {
+                    return;
+                }
+                if (didOpen || hostWs.readyState === WebSocket.OPEN) {
+                    hostWsFailedAttempts = 0;
+                    hostWsReconnectTimer = setTimeout(() => {
+                        hostWsReconnectTimer = null;
+                        if (activeHostSignaling) {
+                            setupHostWebSocket(activeHostSignaling);
+                        }
+                    }, 1000);
+                } else {
+                    hostWsFailedAttempts += 1;
+                    if (hostWsFailedAttempts < MAX_HOST_WS_RETRIES) {
+                        hostWsReconnectTimer = setTimeout(() => {
+                            hostWsReconnectTimer = null;
                             if (activeHostSignaling) {
                                 setupHostWebSocket(activeHostSignaling);
                             }
                         }, 1000);
+                    } else {
+                        handleHostSignalingFailure();
                     }
                 }
             };
@@ -2496,6 +2557,7 @@
                     if (sendBtn) sendBtn.disabled = false;
 
                     // Sever host WebSocket edge immediately upon DataChannel open (REQ-004.5)
+                    clearHostWsReconnectTimer();
                     if (hostWs) {
                         try { hostWs.close(); } catch (_) {}
                         hostWs = null;
@@ -3286,6 +3348,8 @@
 
                 // Track active signaling context for WebSocket reconnection on app switch
                 activeHostSignaling = { doId, hostSecretHex, assignedPeerId };
+                clearHostWsReconnectTimer();
+                hostWsFailedAttempts = 0;
                 updateStatus("signaling", "Awaiting peer connection...");
                 setupHostWebSocket(activeHostSignaling);
 
@@ -3362,6 +3426,7 @@
                 appendSystemMessage("Failed to create chat");
                 activeHostInviteUrl = null;
                 activeHostSignaling = null;
+                clearHostWsReconnectTimer();
                 if (hostWs) {
                     try { hostWs.close(); } catch (_) {}
                     hostWs = null;
@@ -3667,6 +3732,8 @@
             activeHostInviteUrl = null;
             activeHostSignaling = null;
             activeInviteSignaling = null;
+            clearHostWsReconnectTimer();
+            hostWsFailedAttempts = 0;
             if (staggerNoticeTimer) {
                 clearTimeout(staggerNoticeTimer);
                 staggerNoticeTimer = null;
