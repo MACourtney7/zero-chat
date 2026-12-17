@@ -58,6 +58,8 @@
  * @property {ZeroChatUnreadCountChangeHandler|null} [onUnreadCountChange] Callback for unread count updates
  * @property {number} [agingMs] Delay before messages begin aging (ms)
  * @property {number} [dissolveMs] Delay before messages dissolve (ms)
+ * @property {boolean} [enableGlobalBurn] Whether the header global burn button is enabled (default true)
+ * @property {string} [placeholder] Input placeholder text (default '')
  */
 
 /**
@@ -154,10 +156,14 @@ export class ZeroChatWidget {
       onBurnSession = null,
       onUnreadCountChange = null,
       agingMs = 70000,
-      dissolveMs = 90000
+      dissolveMs = 90000,
+      enableGlobalBurn = true,
+      placeholder = ''
     } = options;
 
     this.mode = mode;
+    this.enableGlobalBurn = enableGlobalBurn !== false;
+    this.placeholder = typeof placeholder === 'string' ? placeholder : '';
     this.onSendMessage = onSendMessage;
     this.onBurnMessage = onBurnMessage;
     this.onBurnSession = onBurnSession;
@@ -226,8 +232,13 @@ export class ZeroChatWidget {
       </div>
       <div class="zero-chat-messages" id="proximity-chat-messages"></div>
       <form class="zero-chat-input-bar" id="proximity-chat-form">
-        <input type="text" class="zero-chat-input" id="proximity-chat-input" placeholder="Say something nearby..." maxlength="200" autocomplete="off" />
-        <button type="submit" class="btn-send-emerald" id="proximity-chat-send" aria-label="Send">↑</button>
+        <input type="text" class="zero-chat-input" id="proximity-chat-input" placeholder="${_escapeHTML(this.placeholder)}" maxlength="200" autocomplete="off" />
+        <button type="submit" class="btn-send-emerald btn-icon" id="proximity-chat-send" aria-label="Send">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="22" y1="2" x2="11" y2="13"></line>
+            <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+          </svg>
+        </button>
       </form>
     `;
 
@@ -243,9 +254,16 @@ export class ZeroChatWidget {
     this.sendBtn = widgetEl.querySelector('#proximity-chat-send');
 
     if (this.burnHeaderBtn) {
+      if (!this.enableGlobalBurn) {
+        /** @type {HTMLButtonElement} */ (this.burnHeaderBtn).disabled = true;
+        this.burnHeaderBtn.setAttribute('hidden', '');
+        this.burnHeaderBtn.setAttribute('aria-hidden', 'true');
+        /** @type {HTMLElement} */ (this.burnHeaderBtn).style.display = 'none';
+      }
       this.burnHeaderBtn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
+        if (!this.enableGlobalBurn) return;
         this.burnAllMessages();
       });
     }
@@ -497,6 +515,7 @@ export class ZeroChatWidget {
    * @returns {void}
    */
   burnAllMessages(opts = {}) {
+    if (!this.enableGlobalBurn && !(opts && opts.silent)) return;
     const uuids = Array.from(this.messagesMap.keys());
     for (const uuid of uuids) {
       this.dissolveMessageById(uuid);
