@@ -3506,6 +3506,90 @@ async function runTests() {
         print("  PASS: Joiner failure non-re-entrancy, clean cleanup & crypto de-shadowing verified cleanly.");
     }
 
+    // =========================================================================
+    // TEST 25: Persistent hostWs Signaling Failure (MAX_HOST_WS_RETRIES = 5)
+    // =========================================================================
+    {
+        print("\n--- Test 25: Persistent hostWs Signaling Failure (MAX_HOST_WS_RETRIES = 5) ---");
+
+        const OrigWebSocket = global.WebSocket;
+        const OrigSetTimeout = global.setTimeout;
+        let wsAttempts = 0;
+
+        try {
+            // Accelerate long reconnect timers (>= 900ms) to 20ms so retries finish quickly
+            global.setTimeout = function(fn, ms, ...args) {
+                const effectiveMs = (typeof ms === "number" && ms >= 900) ? 20 : ms;
+                return OrigSetTimeout(fn, effectiveMs, ...args);
+            };
+
+            // Replace WebSocket with a class that never opens and closes after 10ms
+            global.WebSocket = class MockFailingWebSocket {
+                constructor(url) {
+                    wsAttempts += 1;
+                    this.readyState = 0; // CONNECTING
+                    this.url = url;
+                    this.onopen = null;
+                    this.onclose = null;
+                    this.onerror = null;
+                    this.onmessage = null;
+                    OrigSetTimeout(() => {
+                        this.readyState = 3; // CLOSED
+                        if (typeof this.onclose === "function") {
+                            this.onclose();
+                        }
+                    }, 10);
+                }
+                send() {}
+                close() { this.readyState = 3; }
+            };
+
+            resetToHome();
+            feed.children = [];
+
+            // Trigger room creation which opens hostWs signaling
+            await createRoomAsHost();
+
+            // Wait for all retries to exhaust and failure to settle
+            await delay(300);
+
+            // 1. Exactly 5 WebSocket attempts (no runaway retries)
+            assert(wsAttempts === 5,
+                `Expected exactly 5 WebSocket attempts (MAX_HOST_WS_RETRIES), got ${wsAttempts}`);
+
+            // 2. No "Waiting for peer" temporary notice remains
+            const tempNotices = feed.querySelectorAll(".system-temporary");
+            const waitingForPeerFound = Array.from(tempNotices).some(el =>
+                el.textContent && el.textContent.includes("Waiting for peer"));
+            assert(!waitingForPeerFound,
+                "No 'Waiting for peer' temporary notice must remain after signaling failure");
+
+            // 3. Exactly 1 "Failed to establish connection" system message added
+            const failureMessages = Array.from(feed.querySelectorAll(".system-message")).filter(el =>
+                el.textContent && el.textContent.includes("Failed to establish connection"));
+            assert(failureMessages.length === 1,
+                `Expected exactly 1 'Failed to establish connection' system message, got ${failureMessages.length}`);
+
+            // 4. Active host signaling and hostWs are cleared
+            assert(window.getActiveHostSignaling() === null,
+                "window.getActiveHostSignaling() must be null after signaling failure");
+            assert(window.getHostWs() === null,
+                "window.getHostWs() must be null after signaling failure");
+
+            // 5. UI returns to home/create-room state
+            assert(createRoomBar.classList.contains("hidden") === false,
+                "#create-room-bar must be visible after signaling failure");
+            assert(btnCreateRoom.getAttribute("aria-label") === "Create Chat",
+                `#btn-create-room aria-label must be 'Create Chat', got '${btnCreateRoom.getAttribute("aria-label")}'`);
+
+            print("  PASS: Persistent hostWs signaling failure handled cleanly (5 retries, error surfaced, UI reset).");
+        } finally {
+            global.WebSocket = OrigWebSocket;
+            global.setTimeout = OrigSetTimeout;
+            resetToHome();
+        }
+    }
+
     print("\n===============================================================================");
     print("ALL BROWSER HEADLESS MESH TESTS PASSED SUCCESSFULLY!");
     print("===============================================================================");
