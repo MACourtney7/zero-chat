@@ -412,13 +412,31 @@ export class ZeroChatWidget {
     burnBtn.setAttribute('title', 'Burn message');
     burnBtn.setAttribute('aria-label', 'Burn message');
     burnBtn.textContent = '🔥';
-    burnBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
+    let burned = false;
+    const triggerBurn = () => {
+      if (burned) return;
+      burned = true;
       if (typeof this.onBurnMessage === 'function') {
         this.onBurnMessage(messageUuid);
       }
       this.dissolveMessageById(messageUuid);
+    };
+    // Prevent tapping/clicking burn from blurring #proximity-chat-input first
+    // (on mobile keyboard-open, blur instantly drops the drawer to 100dvh
+    // before click can land on the burn button).
+    burnBtn.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    burnBtn.addEventListener('touchend', (e) => {
+      if (e.cancelable) e.preventDefault();
+      e.stopPropagation();
+      triggerBurn();
+    }, { passive: false });
+    burnBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      triggerBurn();
     });
     header.appendChild(burnBtn);
 
