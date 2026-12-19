@@ -310,7 +310,7 @@
 /* Scoped Input Bar */
 .zero-chat-widget .zero-chat-input-bar {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 8px;
   padding: 10px 14px;
   background: rgba(15, 23, 42, 0.75);
@@ -321,13 +321,19 @@
 
 .zero-chat-widget .zero-chat-input {
   flex: 1 1 auto;
+  min-height: 42px;
+  max-height: 82px;
   height: 42px;
-  padding: 0 12px;
+  line-height: 20px;
+  padding: 10px 12px;
   background: rgba(30, 41, 59, 0.75);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 8px;
   color: #f8fafc;
+  font-family: inherit;
   font-size: 0.85rem;
+  resize: none;
+  overflow-y: hidden;
   outline: none;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
   box-sizing: border-box;
