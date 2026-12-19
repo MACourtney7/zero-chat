@@ -278,18 +278,35 @@ export class ZeroChatWidget {
       this.input.style.overflowY = rawH > MAX_INPUT_HEIGHT ? 'auto' : 'hidden';
     };
 
+    const submitForm = () => {
+      if (this.form && typeof this.form.requestSubmit === 'function') {
+        this.form.requestSubmit();
+      } else if (this.form && typeof this.form.dispatchEvent === 'function' && typeof Event === 'function') {
+        this.form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      }
+    };
+
     if (this.input && typeof this.input.addEventListener === 'function') {
       this.input.addEventListener('input', resizeInput);
       this.input.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && !e.shiftKey) {
           e.preventDefault();
-          if (this.form && typeof this.form.requestSubmit === 'function') {
-            this.form.requestSubmit();
-          } else if (this.form && typeof this.form.dispatchEvent === 'function' && typeof Event === 'function') {
-            this.form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-          }
+          submitForm();
         }
       });
+    }
+
+    if (this.sendBtn && typeof this.sendBtn.addEventListener === 'function') {
+      // Prevent tapping/clicking Send from blurring #proximity-chat-input
+      // first (on mobile keyboard-open, blur instantly drops the drawer to
+      // 100dvh before click lands on the Send button).
+      this.sendBtn.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+      });
+      this.sendBtn.addEventListener('touchend', (e) => {
+        if (e.cancelable) e.preventDefault();
+        submitForm();
+      }, { passive: false });
     }
 
     if (this.form) {
