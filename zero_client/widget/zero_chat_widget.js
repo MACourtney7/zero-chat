@@ -278,6 +278,13 @@ export class ZeroChatWidget {
       this.input.style.overflowY = rawH > MAX_INPUT_HEIGHT ? 'auto' : 'hidden';
     };
 
+    const syncSendState = () => {
+      if (!this.sendBtn || !this.sendBtn.classList) return;
+      const hasText = Boolean(this.input && this.input.value.trim().length > 0);
+      this.sendBtn.classList.toggle('has-text', hasText);
+    };
+    syncSendState();
+
     const submitForm = () => {
       if (this.form && typeof this.form.requestSubmit === 'function') {
         this.form.requestSubmit();
@@ -287,7 +294,10 @@ export class ZeroChatWidget {
     };
 
     if (this.input && typeof this.input.addEventListener === 'function') {
-      this.input.addEventListener('input', resizeInput);
+      this.input.addEventListener('input', () => {
+        resizeInput();
+        syncSendState();
+      });
       this.input.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && !e.shiftKey) {
           e.preventDefault();
@@ -320,6 +330,7 @@ export class ZeroChatWidget {
           if (this.input) {
             this.input.value = '';
             resizeInput();
+            syncSendState();
             this.input.focus();
           }
         }

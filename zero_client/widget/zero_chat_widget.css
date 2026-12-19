@@ -369,12 +369,21 @@
   -webkit-user-select: none;
 }
 
-.zero-chat-widget .btn-send-emerald:hover:not(:disabled) {
-  background: rgba(16, 185, 129, 0.28);
-  border-color: rgba(16, 185, 129, 0.65);
-  box-shadow: 0 0 10px rgba(16, 185, 129, 0.35);
+.zero-chat-widget .btn-send-emerald.has-text {
+  background: rgba(16, 185, 129, 0.34);
+  border-color: rgba(52, 211, 153, 0.85);
+  box-shadow: 0 0 10px rgba(16, 185, 129, 0.45);
   color: #ffffff;
-  transform: translateY(-1px);
+}
+
+@media (hover: hover) {
+  .zero-chat-widget .btn-send-emerald:hover:not(:disabled) {
+    background: rgba(16, 185, 129, 0.28);
+    border-color: rgba(16, 185, 129, 0.65);
+    box-shadow: 0 0 10px rgba(16, 185, 129, 0.35);
+    color: #ffffff;
+    transform: translateY(-1px);
+  }
 }
 
 .zero-chat-widget .btn-send-emerald:active:not(:disabled) {
