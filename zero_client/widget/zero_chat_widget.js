@@ -232,7 +232,7 @@ export class ZeroChatWidget {
       </div>
       <div class="zero-chat-messages" id="proximity-chat-messages"></div>
       <form class="zero-chat-input-bar" id="proximity-chat-form">
-        <textarea rows="1" enterkeyhint="send" class="zero-chat-input" id="proximity-chat-input" placeholder="${_escapeHTML(this.placeholder)}" maxlength="200" autocomplete="off"></textarea>
+        <textarea rows="1" class="zero-chat-input" id="proximity-chat-input" placeholder="${_escapeHTML(this.placeholder)}" maxlength="200" autocomplete="off"></textarea>
         <button type="submit" class="btn-send-emerald btn-icon" id="proximity-chat-send" aria-label="Send">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="22" y1="2" x2="11" y2="13"></line>
