@@ -201,9 +201,9 @@ export class ZeroChatWidget {
     this.burnHeaderBtn = null;
     /** @type {Element|null} */
     this.messagesContainer = null;
-    /** @type {Element|null} */
+    /** @type {HTMLFormElement|null} */
     this.form = null;
-    /** @type {HTMLInputElement|null} */
+    /** @type {HTMLTextAreaElement|null} */
     this.input = null;
     /** @type {Element|null} */
     this.sendBtn = null;
@@ -249,7 +249,7 @@ export class ZeroChatWidget {
     this.peerStripEl = widgetEl.querySelector('#peer-strip');
     this.burnHeaderBtn = widgetEl.querySelector('.btn-header-burn');
     this.messagesContainer = widgetEl.querySelector('#proximity-chat-messages');
-    this.form = widgetEl.querySelector('#proximity-chat-form');
+    this.form = /** @type {HTMLFormElement|null} */ (widgetEl.querySelector('#proximity-chat-form'));
     this.input = /** @type {HTMLTextAreaElement|null} */ (widgetEl.querySelector('#proximity-chat-input'));
     this.sendBtn = widgetEl.querySelector('#proximity-chat-send');
 
