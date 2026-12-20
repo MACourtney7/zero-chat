@@ -293,13 +293,57 @@ export class ZeroChatWidget {
       }
     };
 
+    let lastValue = this.input ? (this.input.value || '') : '';
+    let submittedFromEnter = false;
+
     if (this.input && typeof this.input.addEventListener === 'function') {
       let lastKeyShift = false;
-      this.input.addEventListener('input', () => {
+      this.input.addEventListener('input', (e) => {
+        const curVal = this.input ? this.input.value : '';
+        const inputType = e && typeof /** @type {InputEvent} */ (e).inputType === 'string'
+          ? /** @type {InputEvent} */ (e).inputType
+          : '';
+        const data = e && typeof /** @type {InputEvent} */ (e).data === 'string'
+          ? /** @type {InputEvent} */ (e).data
+          : null;
+        const isNewlineInput =
+          inputType === 'insertLineBreak' ||
+          inputType === 'insertParagraph' ||
+          (inputType === 'insertText' && data === '\n');
+        const singleNewlineAdded =
+          inputType !== 'insertFromPaste' &&
+          curVal.length === lastValue.length + 1 &&
+          (curVal.match(/\n/g) || []).length === (lastValue.match(/\n/g) || []).length + 1;
+
+        if (!lastKeyShift && (isNewlineInput || singleNewlineAdded)) {
+          if (this.input) {
+            // Strip the newline that Gboard/IME inserted before calling submitForm().
+            const caret = typeof this.input.selectionStart === 'number' ? this.input.selectionStart : curVal.length;
+            if (caret > 0 && curVal[caret - 1] === '\n') {
+              this.input.value = curVal.slice(0, caret - 1) + curVal.slice(caret);
+            } else {
+              this.input.value = curVal.replace(/\n$/, '');
+            }
+          }
+          resizeInput();
+          syncSendState();
+          lastValue = this.input ? this.input.value : '';
+          if (!submittedFromEnter) {
+            submittedFromEnter = true;
+            submitForm();
+          }
+          submittedFromEnter = false;
+          lastValue = this.input ? this.input.value : '';
+          return;
+        }
+
+        submittedFromEnter = false;
         resizeInput();
         syncSendState();
+        lastValue = this.input ? this.input.value : '';
       });
       this.input.addEventListener('keydown', (e) => {
+        submittedFromEnter = false;
         lastKeyShift = Boolean(e.shiftKey);
         if (e.key === 'Enter' && !e.shiftKey) {
           e.preventDefault();
@@ -311,10 +355,17 @@ export class ZeroChatWidget {
       });
       this.input.addEventListener('blur', () => {
         lastKeyShift = false;
+        submittedFromEnter = false;
       });
       this.input.addEventListener('beforeinput', (e) => {
-        if ((e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph') && !lastKeyShift) {
-          e.preventDefault();
+        const ie = /** @type {InputEvent} */ (e);
+        const isNewline =
+          ie.inputType === 'insertLineBreak' ||
+          ie.inputType === 'insertParagraph' ||
+          (ie.inputType === 'insertText' && ie.data === '\n');
+        if (isNewline && !lastKeyShift) {
+          submittedFromEnter = true;
+          if (ie.cancelable !== false) ie.preventDefault();
           submitForm();
         }
       });
@@ -346,6 +397,7 @@ export class ZeroChatWidget {
           }
           if (this.input) {
             this.input.value = '';
+            lastValue = '';
             resizeInput();
             syncSendState();
             if (wasFocused) {
