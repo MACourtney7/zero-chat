@@ -294,12 +294,26 @@ export class ZeroChatWidget {
     };
 
     if (this.input && typeof this.input.addEventListener === 'function') {
+      let lastKeyShift = false;
       this.input.addEventListener('input', () => {
         resizeInput();
         syncSendState();
       });
       this.input.addEventListener('keydown', (e) => {
+        lastKeyShift = Boolean(e.shiftKey);
         if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          submitForm();
+        }
+      });
+      this.input.addEventListener('keyup', () => {
+        lastKeyShift = false;
+      });
+      this.input.addEventListener('blur', () => {
+        lastKeyShift = false;
+      });
+      this.input.addEventListener('beforeinput', (e) => {
+        if ((e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph') && !lastKeyShift) {
           e.preventDefault();
           submitForm();
         }
